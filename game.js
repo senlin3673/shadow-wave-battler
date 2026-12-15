@@ -558,7 +558,127 @@ function drawCuteUnit(u, w, h) {
   ctx.ellipse(0, r + bounce, r * 0.85, 6 * scale, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // 耳朵 (依物種)
+  if (u.species === "bear") {
+    // 嚴格對齊參考圖的白熊坦克
+    const flash = u.hitFlash > 0.2;
+    ctx.lineWidth = 3 * scale;
+    ctx.strokeStyle = "#1c1917";
+
+    // 1. 兩隻圓滾滾腳腳
+    ctx.fillStyle = flash ? "#fff" : "#f8fafc";
+    ctx.beginPath();
+    ctx.roundRect(-r * 0.65, r * 0.45, r * 0.45, r * 0.52, 6 * scale);
+    ctx.roundRect(r * 0.20, r * 0.45, r * 0.45, r * 0.52, 6 * scale);
+    ctx.fill();
+    ctx.stroke();
+
+    // 2. 壯碩毛茸茸身體 + 護甲紋理
+    ctx.fillStyle = flash ? "#fff" : "#e2e8f0";
+    ctx.beginPath();
+    ctx.roundRect(-r * 0.85, -r * 0.1, r * 1.7, r * 0.75, 12 * scale);
+    ctx.fill();
+    ctx.stroke();
+
+    // 3. 棕色皮帶 + 銀色扣環
+    ctx.fillStyle = "#6b4423";
+    ctx.fillRect(-r * 0.85, r * 0.32, r * 1.7, 7 * scale);
+    ctx.strokeRect(-r * 0.85, r * 0.32, r * 1.7, 7 * scale);
+    ctx.fillStyle = "#cbd5e1";
+    ctx.fillRect(r * 0.15, r * 0.30, 8 * scale, 11 * scale);
+    ctx.strokeRect(r * 0.15, r * 0.30, 8 * scale, 11 * scale);
+
+    // 腰間發光小金燈
+    ctx.fillStyle = "#fbbf24";
+    ctx.beginPath();
+    ctx.arc(-r * 0.72, r * 0.42, 6 * scale, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // 4. 藍綠色大圍巾 (含左側飄動巾尾)
+    ctx.fillStyle = "#1b7a8c";
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.7, -r * 0.12);
+    ctx.quadraticCurveTo(-r * 1.35, -r * 0.25, -r * 1.25, r * 0.05);
+    ctx.quadraticCurveTo(-r * 0.9, r * 0.12, -r * 0.6, r * 0.08);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.ellipse(0, -r * 0.02, r * 0.98, 10 * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // 5. 深棕色圓熊耳
+    ctx.fillStyle = flash ? "#fff" : "#4a2521";
+    ctx.beginPath();
+    ctx.arc(-r * 0.65, -r * 0.82, 9.5 * scale, 0, Math.PI * 2);
+    ctx.arc(r * 0.65, -r * 0.82, 9.5 * scale, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // 6. 大頭 (微寬圓)
+    ctx.fillStyle = flash ? "#fff" : "#ffffff";
+    ctx.beginPath();
+    ctx.ellipse(0, -r * 0.48, r * 0.88, r * 0.66, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // 7. 水藍色橢圓大眼睛
+    ctx.fillStyle = "#1e90ff";
+    ctx.beginPath();
+    ctx.ellipse(-r * 0.22, -r * 0.52, 4.2 * scale, 5.5 * scale, 0, 0, Math.PI * 2);
+    ctx.ellipse(r * 0.36, -r * 0.52, 4.2 * scale, 5.5 * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 8. 黑三角鼻 + W 型嘴巴
+    ctx.fillStyle = "#1c1917";
+    ctx.beginPath();
+    ctx.moveTo(r * 0.02, -r * 0.38);
+    ctx.lineTo(r * 0.18, -r * 0.38);
+    ctx.lineTo(r * 0.10, -r * 0.28);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.lineWidth = 2.2 * scale;
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.04, -r * 0.22);
+    ctx.quadraticCurveTo(r * 0.03, -r * 0.16, r * 0.10, -r * 0.25);
+    ctx.quadraticCurveTo(r * 0.17, -r * 0.16, r * 0.24, -r * 0.22);
+    ctx.stroke();
+
+    // 9. 頭頂戴著小橘皇冠的綠史萊姆
+    ctx.fillStyle = "#1fb89a";
+    ctx.lineWidth = 2.2 * scale;
+    ctx.beginPath();
+    ctx.ellipse(r * 0.05, -r * 1.18, 9 * scale, 7 * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#f59e0b";
+    ctx.beginPath();
+    ctx.moveTo(r * 0.05 - 5 * scale, -r * 1.24);
+    ctx.lineTo(r * 0.05 - 3 * scale, -r * 1.36);
+    ctx.lineTo(r * 0.05, -r * 1.28);
+    ctx.lineTo(r * 0.05 + 3 * scale, -r * 1.36);
+    ctx.lineTo(r * 0.05 + 5 * scale, -r * 1.24);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // 頭頂血條
+    const barW = 54 * scale;
+    const barY = -r * 1.55;
+    ctx.fillStyle = "rgba(60, 40, 55, 0.65)";
+    ctx.fillRect(-barW / 2, barY, barW, 6);
+    ctx.fillStyle = "#52d681";
+    ctx.fillRect(-barW / 2, barY, barW * (u.hp / u.maxHp), 6);
+
+    ctx.restore();
+    return;
+  }
+
+  // 耳朵 (其他物種)
   ctx.fillStyle = u.hitFlash > 0.2 ? "#fff" : u.earColor;
   if (u.species === "cat" || u.species === "fox") {
     // 尖尖貓耳
@@ -588,12 +708,6 @@ function drawCuteUnit(u, w, h) {
     ctx.beginPath();
     ctx.ellipse(r * 0.85, -r * 0.15, 7 * scale, 13 * scale, -0.3, 0, Math.PI * 2);
     ctx.fill();
-  } else if (u.species === "bear") {
-    // 圓滾滾深棕熊耳
-    ctx.beginPath();
-    ctx.arc(-r * 0.68, -r * 0.72, 9 * scale, 0, Math.PI * 2);
-    ctx.arc(r * 0.68, -r * 0.72, 9 * scale, 0, Math.PI * 2);
-    ctx.fill();
   }
 
   // 圓滾滾身體
@@ -604,19 +718,6 @@ function drawCuteUnit(u, w, h) {
   ctx.arc(0, 0, r, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
-
-  // 白熊坦克專屬配件：藍綠圍巾 + 棕色皮帶
-  if (u.species === "bear") {
-    // 棕色皮帶
-    ctx.fillStyle = "#7f4f24";
-    ctx.fillRect(-r * 0.88, r * 0.35, r * 1.76, 6 * scale);
-    // 藍綠色圍巾
-    ctx.fillStyle = "#2b93a8";
-    ctx.beginPath();
-    ctx.ellipse(0, r * 0.15, r * 0.95, 7 * scale, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-  }
 
   // Boss 皇冠
   if (u.isBoss) {
@@ -634,19 +735,11 @@ function drawCuteUnit(u, w, h) {
 
   // 可愛眼睛與腮紅
   const dir = u.team === "hero" ? 1 : -1;
-  ctx.fillStyle = u.species === "bear" ? "#1d9bf0" : "#3d2b3d";
+  ctx.fillStyle = "#3d2b3d";
   ctx.beginPath();
   ctx.arc(-6 * scale + dir * 3, -3 * scale, 3 * scale, 0, Math.PI * 2);
   ctx.arc(8 * scale + dir * 3, -3 * scale, 3 * scale, 0, Math.PI * 2);
   ctx.fill();
-
-  // 熊熊小黑鼻
-  if (u.species === "bear") {
-    ctx.fillStyle = "#2b2b2b";
-    ctx.beginPath();
-    ctx.arc(dir * 3, 2 * scale, 3.2 * scale, 0, Math.PI * 2);
-    ctx.fill();
-  }
 
   // 腮紅
   ctx.fillStyle = "rgba(255, 118, 158, 0.55)";
