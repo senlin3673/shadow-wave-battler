@@ -12,6 +12,10 @@ const heroCardsEl = document.getElementById("hero-cards");
 const speedBtn = document.getElementById("speed-btn");
 const pauseBtn = document.getElementById("pause-btn");
 const resetBtn = document.getElementById("reset-btn");
+const statusBtn = document.getElementById("status-btn");
+const closeStatusBtn = document.getElementById("close-status-btn");
+const statusModal = document.getElementById("status-modal");
+const statusGrid = document.getElementById("status-grid");
 
 // ==========================================
 // 遊戲狀態
@@ -34,6 +38,15 @@ let enemies = [];
 let projectiles = [];
 let particles = [];
 let popups = [];
+let slashEffects = [];
+let screenShake = 0;
+let ambientMotes = Array.from({ length: 18 }, () => ({
+  x: Math.random(),
+  y: 0.15 + Math.random() * 0.58,
+  r: 1.5 + Math.random() * 2.5,
+  vy: -0.01 - Math.random() * 0.015,
+  phase: Math.random() * Math.PI * 2,
+}));
 let clouds = [
   { x: 0.15, y: 0.16, s: 1.0, v: 0.008 },
   { x: 0.52, y: 0.11, s: 1.3, v: 0.005 },
@@ -238,6 +251,17 @@ function spawnParticles(x, y, color, count = 6) {
   }
 }
 
+function spawnSlashEffect(x, y, dir, type = "normal") {
+  slashEffects.push({
+    x,
+    y,
+    dir,
+    type, // "normal" | "crit" | "ult" | "heal"
+    life: type === "ult" ? 0.45 : type === "crit" ? 0.32 : 0.22,
+    maxLife: type === "ult" ? 0.45 : type === "crit" ? 0.32 : 0.22,
+  });
+}
+
 function findNearestTarget(unit, list) {
   let nearest = null;
   let minDist = Infinity;
@@ -259,10 +283,21 @@ function update(dt) {
   if (isPaused) return;
   const simDt = dt * speedMultiplier;
 
-  // 雲朵飄動
+  screenShake = Math.max(0, screenShake - dt * 25);
+
+  // 雲朵與飄浮光點
   for (const c of clouds) {
     c.x += c.v * simDt;
     if (c.x > 1.15) c.x = -0.15;
+  }
+  for (const m of ambientMotes) {
+    m.y += m.vy * simDt;
+    m.phase += simDt * 3;
+    if (m.y < 0.1) m.y = 0.72;
+  }
+  for (let i = slashEffects.length - 1; i >= 0; i--) {
+    slashEffects[i].life -= simDt;
+    if (slashEffects[i].life <= 0) slashEffects.splice(i, 1);
   }
 
   // 更新我方 4 人
@@ -464,6 +499,7 @@ function gainExp(amount) {
 function applyHit(attacker, defender, isSpecial) {
   if (!defender.alive) return;
   const res = calculateDamage(attacker, defender, isSpecial);
+  const dir = attacker.team === "hero" ? 1 : -1;
 
   if (res.dodged) {
     addPopup(defender.x, defender.y - 0.14, "DODGE!", "#74c0fc", 16);
@@ -472,6 +508,11 @@ function applyHit(attacker, defender, isSpecial) {
 
   defender.hp = Math.max(0, defender.hp - res.damage);
   defender.hitFlash = 1;
+
+  const effectType = isSpecial ? "ult" : res.isCrit ? "crit" : "normal";
+  spawnSlashEffect(defender.x, defender.y - 0.06, dir, effectType);
+  if (isSpecial) screenShake = 8;
+  else if (res.isCrit) screenShake = Math.max(screenShake, 4);
 
   const popColor = isSpecial ? "#ff5c8a" : res.isCrit ? "#ffd43b" : "#ffffff";
   const popText = isSpecial ? `★${res.damage}!` : res.isCrit ? `CRIT ${res.damage}` : `${res.damage}`;
@@ -598,13 +639,60 @@ function drawCuteUnit(u, w, h) {
   ctx.restore();
 }
 
-function draw() {
-  const w = canvas.width / window.devicePixelRatio;
-  const h = canvas.height / window.devicePixelRatio;
+function drawDetailedBackground(w, h) {
+  const groundY = 0.74 * h;
 
-  ctx.clearRect(0, 0, w, h);
+  // 1. 夢幻漸層天空與柔光太陽
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, groundY);
+  skyGrad.addColorStop(0, "#9fd8ff");
+  skyGrad.addColorStop(0.55, "#ffd9ec");
+  skyGrad.addColorStop(1, "#fff1d6");
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, w, groundY);
 
-  // 畫雲朵
+  // 柔光太陽與光暈
+  const sunX = w * 0.78;
+  const sunY = h * 0.22;
+  const sunGlow = ctx.createRadialGradient(sunX, sunY, 10, sunX, sunY, 130);
+  sunGlow.addColorStop(0, "rgba(255, 250, 210, 0.95)");
+  sunGlow.addColorStop(0.4, "rgba(255, 225, 190, 0.45)");
+  sunGlow.addColorStop(1, "rgba(255, 225, 190, 0)");
+  ctx.fillStyle = sunGlow;
+  ctx.beginPath();
+  ctx.arc(sunX, sunY, 130, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 2. 遠景山丘與童話城堡剪影
+  ctx.fillStyle = "#d9c2e9";
+  ctx.beginPath();
+  ctx.moveTo(0, groundY);
+  ctx.quadraticCurveTo(w * 0.22, groundY - 95, w * 0.48, groundY - 30);
+  ctx.quadraticCurveTo(w * 0.75, groundY - 110, w, groundY - 25);
+  ctx.lineTo(w, groundY);
+  ctx.closePath();
+  ctx.fill();
+
+  // 童話城堡尖塔 (中央偏右)
+  const castleX = w * 0.62;
+  ctx.fillStyle = "#c7aedc";
+  ctx.fillRect(castleX - 45, groundY - 115, 90, 115);
+  ctx.fillRect(castleX - 65, groundY - 85, 25, 85);
+  ctx.fillRect(castleX + 40, groundY - 85, 25, 85);
+  // 尖頂
+  ctx.fillStyle = "#b596d1";
+  ctx.beginPath();
+  ctx.moveTo(castleX - 50, groundY - 115);
+  ctx.lineTo(castleX, groundY - 165);
+  ctx.lineTo(castleX + 50, groundY - 115);
+  ctx.fill();
+  // 城堡拱形發光窗
+  ctx.fillStyle = "rgba(255, 245, 190, 0.75)";
+  ctx.beginPath();
+  ctx.arc(castleX, groundY - 65, 12, Math.PI, 0);
+  ctx.fillRect(castleX - 12, groundY - 65, 24, 28);
+  ctx.fill();
+
+  // 3. 雲朵
   ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
   for (const c of clouds) {
     const cx = c.x * w;
@@ -616,16 +704,124 @@ function draw() {
     ctx.fill();
   }
 
-  // 畫可愛草地
-  const groundY = 0.74 * h;
-  ctx.fillStyle = "#9be564";
+  // 4. 中景可愛樹叢與發光小燈籠
+  const treePositions = [0.08, 0.24, 0.44, 0.85, 0.94];
+  for (const tx of treePositions) {
+    const x = tx * w;
+    ctx.fillStyle = "#b08968";
+    ctx.fillRect(x - 6, groundY - 55, 12, 55);
+    ctx.fillStyle = "#95d5b2";
+    ctx.beginPath();
+    ctx.arc(x, groundY - 70, 32, 0, Math.PI * 2);
+    ctx.arc(x - 20, groundY - 55, 22, 0, Math.PI * 2);
+    ctx.arc(x + 20, groundY - 55, 22, 0, Math.PI * 2);
+    ctx.fill();
+    // 掛在樹上的發光小燈籠
+    ctx.fillStyle = "#ffe066";
+    ctx.beginPath();
+    ctx.arc(x + 14, groundY - 38, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 5. 飄浮光點
+  for (const m of ambientMotes) {
+    ctx.globalAlpha = 0.4 + 0.4 * Math.sin(m.phase);
+    ctx.fillStyle = "#fff9c4";
+    ctx.beginPath();
+    ctx.arc(m.x * w, m.y * h, m.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // 6. 細膩前景草地與小花
+  const grassGrad = ctx.createLinearGradient(0, groundY, 0, h);
+  grassGrad.addColorStop(0, "#9be564");
+  grassGrad.addColorStop(1, "#6ec248");
+  ctx.fillStyle = grassGrad;
   ctx.fillRect(0, groundY, w, h - groundY);
-  ctx.fillStyle = "#80d649";
-  ctx.fillRect(0, groundY, w, 10);
+
+  ctx.fillStyle = "#7fd64c";
+  ctx.fillRect(0, groundY, w, 8);
+
+  // 小花點綴
+  const flowerColors = ["#ffb3c6", "#fff3b0", "#bde0fe"];
+  for (let i = 0; i < 16; i++) {
+    const fx = ((i * 0.065 + 0.03) % 1) * w;
+    const fy = groundY + 14 + (i % 3) * 14;
+    ctx.fillStyle = flowerColors[i % flowerColors.length];
+    ctx.beginPath();
+    ctx.arc(fx, fy, 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawSlashEffects(w, h) {
+  for (const s of slashEffects) {
+    const progress = 1 - s.life / s.maxLife;
+    const x = s.x * w;
+    const y = s.y * h;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(s.dir, 1);
+    ctx.globalAlpha = Math.max(0, 1 - progress);
+
+    if (s.type === "normal") {
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(0, 0, 26 + progress * 14, -0.9, 0.9);
+      ctx.stroke();
+    } else if (s.type === "crit") {
+      ctx.strokeStyle = "#ffd43b";
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.arc(0, 0, 32 + progress * 24, -1.1, 1.1);
+      ctx.stroke();
+      ctx.strokeStyle = "#fff";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(4, 0, 22 + progress * 18, -0.8, 0.8);
+      ctx.stroke();
+    } else if (s.type === "ult") {
+      // 大招：發光衝擊環 + 巨型雙重斬擊波
+      ctx.strokeStyle = "#ff5c8a";
+      ctx.lineWidth = 8 * (1 - progress * 0.5);
+      ctx.beginPath();
+      ctx.arc(0, 0, 20 + progress * 65, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = "#ffd43b";
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.arc(0, 0, 40 + progress * 45, -1.3, 1.3);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function draw() {
+  const w = canvas.width / window.devicePixelRatio;
+  const h = canvas.height / window.devicePixelRatio;
+
+  ctx.clearRect(0, 0, w, h);
+
+  ctx.save();
+  if (screenShake > 0.2) {
+    const sx = (Math.random() - 0.5) * screenShake;
+    const sy = (Math.random() - 0.5) * screenShake;
+    ctx.translate(sx, sy);
+  }
+
+  drawDetailedBackground(w, h);
 
   // 畫角色
   for (const hero of heroes) drawCuteUnit(hero, w, h);
   for (const enemy of enemies) drawCuteUnit(enemy, w, h);
+
+  // 畫戰鬥動作特效 (平A / 爆擊 / 大招)
+  drawSlashEffects(w, h);
 
   // 畫飛行道具
   for (const p of projectiles) {
@@ -657,6 +853,8 @@ function draw() {
     ctx.fillText(pop.text, pop.x * w, pop.y * h);
   }
   ctx.globalAlpha = 1;
+
+  ctx.restore();
 }
 
 // ==========================================
@@ -712,6 +910,36 @@ resetBtn.addEventListener("click", () => {
   killsDisplay.textContent = 0;
   spawnHeroes();
   spawnEnemyWave();
+});
+
+function renderStatusModal() {
+  statusGrid.innerHTML = heroes
+    .map(
+      (h) => `
+      <div class="status-card">
+        <h3><span>${h.name}</span><span class="role-tag">${h.role}</span></h3>
+        <div class="status-row"><span>HP (生命)</span><span>${h.hp} / ${h.maxHp}</span></div>
+        <div class="status-row"><span>ATT (攻擊)</span><span>${h.att}</span></div>
+        <div class="status-row"><span>DEF (防禦)</span><span>${h.def}</span></div>
+        <div class="status-row"><span>DODGE (閃避)</span><span>${Math.round(h.dodge * 100)}%</span></div>
+        <div class="status-row"><span>攻速 (att-speed)</span><span>${h.attSpeed}/s</span></div>
+        <div class="status-row"><span>爆擊率</span><span>${Math.round(h.critRate * 100)}%</span></div>
+        <div class="status-row"><span>爆擊倍率 (burst)</span><span>${h.burst}x</span></div>
+        <div class="status-row"><span>ENERGY (能量)</span><span>${h.energy} / ${h.maxEnergy}</span></div>
+        <div class="status-row"><span>能量匯集</span><span>+${h.energyGain}/次</span></div>
+        <div class="status-row"><span>大招倍率</span><span>${h.specialAttRate}x</span></div>
+      </div>`
+    )
+    .join("");
+}
+
+statusBtn.addEventListener("click", () => {
+  renderStatusModal();
+  statusModal.classList.remove("hidden");
+});
+
+closeStatusBtn.addEventListener("click", () => {
+  statusModal.classList.add("hidden");
 });
 
 // 啟動主迴圈
