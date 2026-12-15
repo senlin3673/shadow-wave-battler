@@ -37,6 +37,12 @@ let heroes = [];
 let enemies = [];
 const bearTankImg = new Image();
 bearTankImg.src = "assets/bear_tank.png";
+const bearAttackImg = new Image();
+bearAttackImg.src = "assets/bear_attack.png";
+const bearCritImg = new Image();
+bearCritImg.src = "assets/bear_crit.png";
+const bearUltImg = new Image();
+bearUltImg.src = "assets/bear_ult.png";
 
 let projectiles = [];
 let particles = [];
@@ -161,6 +167,8 @@ function createUnit(tpl, team, startX, scaleFactor = 1, isBoss = false) {
     atkTimer: 0,
     hitFlash: 0,
     lunge: 0,
+    actionState: "idle",
+    actionTimer: 0,
     walkPhase: Math.random() * Math.PI * 2,
     isBoss,
     alive: true,
@@ -308,6 +316,10 @@ function update(dt) {
     if (!h.alive) continue;
     h.hitFlash = Math.max(0, h.hitFlash - simDt * 4);
     h.lunge = Math.max(0, h.lunge - simDt * 5);
+    if (h.actionTimer > 0) {
+      h.actionTimer = Math.max(0, h.actionTimer - simDt);
+      if (h.actionTimer === 0) h.actionState = "idle";
+    }
 
     const { target, dist } = findNearestTarget(h, enemies);
     if (!target) continue;
@@ -504,6 +516,20 @@ function applyHit(attacker, defender, isSpecial) {
   const res = calculateDamage(attacker, defender, isSpecial);
   const dir = attacker.team === "hero" ? 1 : -1;
 
+  if (isSpecial) {
+    attacker.actionState = "ult";
+    attacker.actionTimer = 0.75;
+    if (attacker.species === "bear") {
+      addPopup(attacker.x, attacker.y - 0.18, "★熊熊重擊！", "#ffd43b", 20);
+    }
+  } else if (res.isCrit) {
+    attacker.actionState = "crit";
+    attacker.actionTimer = 0.45;
+  } else {
+    attacker.actionState = "attack";
+    attacker.actionTimer = 0.35;
+  }
+
   if (res.dodged) {
     addPopup(defender.x, defender.y - 0.14, "DODGE!", "#74c0fc", 16);
     return;
@@ -562,16 +588,40 @@ function drawCuteUnit(u, w, h) {
   ctx.fill();
 
   if (u.species === "bear") {
-    const spriteSize = 86 * scale;
-    if (bearTankImg.complete && bearTankImg.naturalWidth > 0) {
+    let img = bearTankImg;
+    let extraY = 0;
+    let extraScale = 1;
+
+    if (u.actionState === "ult") {
+      img = bearUltImg;
+      extraScale = 1.15;
+      // 大招發光蓄力光環
+      const glow = ctx.createRadialGradient(0, -r * 0.4, 8, 0, -r * 0.4, 58 * scale);
+      glow.addColorStop(0, "rgba(255, 215, 70, 0.75)");
+      glow.addColorStop(0.55, "rgba(31, 184, 154, 0.35)");
+      glow.addColorStop(1, "rgba(255, 215, 70, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, -r * 0.4, 58 * scale, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (u.actionState === "crit") {
+      img = bearCritImg;
+      extraY = -8;
+      extraScale = 1.06;
+    } else if (u.actionState === "attack") {
+      img = bearAttackImg;
+    }
+
+    const spriteSize = 86 * scale * extraScale;
+    if (img.complete && img.naturalWidth > 0) {
       if (u.hitFlash > 0.2) ctx.globalAlpha = 0.65;
-      ctx.drawImage(bearTankImg, -spriteSize / 2, -spriteSize + r, spriteSize, spriteSize);
+      ctx.drawImage(img, -spriteSize / 2, -spriteSize + r + extraY, spriteSize, spriteSize);
       ctx.globalAlpha = 1;
     }
 
     // 頭頂血條
     const barW = 54 * scale;
-    const barY = -spriteSize + r - 10;
+    const barY = -spriteSize + r + extraY - 10;
     ctx.fillStyle = "rgba(60, 40, 55, 0.65)";
     ctx.fillRect(-barW / 2, barY, barW, 6);
     ctx.fillStyle = "#52d681";
