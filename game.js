@@ -2,6 +2,8 @@ const canvas = document.getElementById("battle-canvas");
 const ctx = canvas.getContext("2d");
 
 const waveDisplay = document.getElementById("wave-display");
+const levelDisplay = document.getElementById("level-display");
+const bestWaveDisplay = document.getElementById("best-wave-display");
 const killsDisplay = document.getElementById("kills-display");
 const powerDisplay = document.getElementById("power-display");
 const bossWarning = document.getElementById("boss-warning");
@@ -15,10 +17,17 @@ const resetBtn = document.getElementById("reset-btn");
 // 遊戲狀態
 // ==========================================
 let wave = 1;
+let bestWave = Number(localStorage.getItem("shadow_wave_best") || 1);
+let level = 1;
+let exp = 0;
+let nextExp = 30;
 let kills = 0;
 let speedMultiplier = 1;
 let isPaused = false;
 let lastTime = performance.now();
+
+bestWaveDisplay.textContent = bestWave;
+levelDisplay.textContent = `Lv.${level}`;
 
 let heroes = [];
 let enemies = [];
@@ -143,7 +152,8 @@ function createUnit(tpl, team, startX, scaleFactor = 1, isBoss = false) {
 }
 
 function spawnHeroes() {
-  heroes = HERO_TEMPLATES.map((tpl) => createUnit(tpl, "hero", tpl.startX, 1, false));
+  const levelScale = Math.pow(1.05, level - 1);
+  heroes = HERO_TEMPLATES.map((tpl) => createUnit(tpl, "hero", tpl.startX, levelScale, false));
   renderHeroCards();
 }
 
@@ -389,13 +399,34 @@ function update(dt) {
   const aliveHeroes = heroes.filter((h) => h.alive).length;
 
   if (aliveHeroes === 0) {
-    // 我方全滅 -> 回到第 1 波重新挑戰
+    // 我方全滅 -> 記錄最高波次並回到第 1 波重新開始
+    if (wave > bestWave) {
+      bestWave = wave;
+      localStorage.setItem("shadow_wave_best", String(bestWave));
+      bestWaveDisplay.textContent = bestWave;
+    }
     wave = 1;
     spawnHeroes();
     spawnEnemyWave();
   } else if (aliveEnemies === 0) {
+    // 若剛打贏 Boss 波 (每 10 波)，我方存活角色狀態回復滿血
+    if (wave % 10 === 0) {
+      for (const h of heroes) {
+        if (h.alive) {
+          h.hp = h.maxHp;
+          addPopup(h.x, h.y - 0.16, "BOSS CLEAR! FULL HP", "#52d681", 16);
+          spawnParticles(h.x, h.y - 0.08, "#8ef5b0", 8);
+        }
+      }
+    }
+
     // 敵方全滅 -> 下一波
     wave += 1;
+    if (wave > bestWave) {
+      bestWave = wave;
+      localStorage.setItem("shadow_wave_best", String(bestWave));
+      bestWaveDisplay.textContent = bestWave;
+    }
     for (const h of heroes) {
       if (h.alive) h.x = h.startX;
     }
@@ -403,6 +434,31 @@ function update(dt) {
   }
 
   updateHeroCards();
+}
+
+function gainExp(amount) {
+  exp += amount;
+  while (exp >= nextExp) {
+    exp -= nextExp;
+    level += 1;
+    nextExp = Math.floor(30 * Math.pow(1.15, level - 1));
+    levelDisplay.textContent = `Lv.${level}`;
+
+    // 每升 1 級，全體能力微幅上升 5%
+    const levelScale = Math.pow(1.05, level - 1);
+    heroes.forEach((h, idx) => {
+      const tpl = HERO_TEMPLATES[idx];
+      const oldMaxHp = h.maxHp;
+      h.maxHp = Math.round(tpl.hp * levelScale);
+      h.att = Math.round(tpl.att * levelScale);
+      h.def = Math.round(tpl.def * levelScale);
+      if (h.alive) {
+        h.hp = Math.min(h.maxHp, h.hp + (h.maxHp - oldMaxHp));
+        addPopup(h.x, h.y - 0.18, `LV.${level} (+5%)`, "#ffd43b", 15);
+      }
+    });
+    renderHeroCards();
+  }
 }
 
 function applyHit(attacker, defender, isSpecial) {
@@ -427,6 +483,7 @@ function applyHit(attacker, defender, isSpecial) {
     if (defender.team === "enemy") {
       kills += 1;
       killsDisplay.textContent = kills;
+      gainExp(defender.isBoss ? 50 : 12);
     }
   }
 }
