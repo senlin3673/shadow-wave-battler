@@ -169,6 +169,7 @@ function createUnit(tpl, team, startX, scaleFactor = 1, isBoss = false) {
     lunge: 0,
     actionState: "idle",
     actionTimer: 0,
+    actionDuration: 0.35,
     walkPhase: Math.random() * Math.PI * 2,
     isBoss,
     alive: true,
@@ -519,15 +520,18 @@ function applyHit(attacker, defender, isSpecial) {
   if (isSpecial) {
     attacker.actionState = "ult";
     attacker.actionTimer = 0.75;
+    attacker.actionDuration = 0.75;
     if (attacker.species === "bear") {
       addPopup(attacker.x, attacker.y - 0.18, "★熊熊重擊！", "#ffd43b", 20);
     }
   } else if (res.isCrit) {
     attacker.actionState = "crit";
     attacker.actionTimer = 0.45;
+    attacker.actionDuration = 0.45;
   } else {
     attacker.actionState = "attack";
     attacker.actionTimer = 0.35;
+    attacker.actionDuration = 0.35;
   }
 
   if (res.dodged) {
@@ -589,39 +593,104 @@ function drawCuteUnit(u, w, h) {
 
   if (u.species === "bear") {
     let img = bearTankImg;
+    let extraX = 0;
     let extraY = 0;
-    let extraScale = 1;
+    let rot = 0;
+    let scaleX = 1;
+    let scaleY = 1;
+    const p = u.actionDuration > 0 ? Math.min(1, Math.max(0, 1 - u.actionTimer / u.actionDuration)) : 1;
 
     if (u.actionState === "ult") {
       img = bearUltImg;
-      extraScale = 1.15;
+      // 大招蓄力躍起 -> 猛力砸下 -> 落地擠壓
+      if (p < 0.35) {
+        const up = p / 0.35;
+        extraY = -28 * up;
+        rot = -0.12 * up + Math.sin(p * 60) * 0.04;
+        scaleX = 1.05 + 0.08 * up;
+        scaleY = 1.05 + 0.08 * up;
+      } else if (p < 0.65) {
+        const slam = (p - 0.35) / 0.30;
+        extraY = -28 * (1 - slam);
+        extraX = 14 * slam;
+        rot = 0.22 * slam;
+        scaleX = 1.22;
+        scaleY = 0.85;
+      } else {
+        const rec = (p - 0.65) / 0.35;
+        extraX = 14 * (1 - rec);
+        rot = 0.22 * (1 - rec);
+        scaleX = 1.15 - 0.15 * rec;
+        scaleY = 0.90 + 0.10 * rec;
+      }
+
       // 大招發光蓄力光環
-      const glow = ctx.createRadialGradient(0, -r * 0.4, 8, 0, -r * 0.4, 58 * scale);
-      glow.addColorStop(0, "rgba(255, 215, 70, 0.75)");
-      glow.addColorStop(0.55, "rgba(31, 184, 154, 0.35)");
+      const glow = ctx.createRadialGradient(extraX, -r * 0.4 + extraY, 8, extraX, -r * 0.4 + extraY, 64 * scale);
+      glow.addColorStop(0, "rgba(255, 215, 70, 0.8)");
+      glow.addColorStop(0.55, "rgba(31, 184, 154, 0.4)");
       glow.addColorStop(1, "rgba(255, 215, 70, 0)");
       ctx.fillStyle = glow;
       ctx.beginPath();
-      ctx.arc(0, -r * 0.4, 58 * scale, 0, Math.PI * 2);
+      ctx.arc(extraX, -r * 0.4 + extraY, 64 * scale, 0, Math.PI * 2);
       ctx.fill();
     } else if (u.actionState === "crit") {
       img = bearCritImg;
-      extraY = -8;
-      extraScale = 1.06;
+      // 爆擊拋物線跳躍 + 前傾重擊
+      const arc = Math.sin(p * Math.PI);
+      extraY = -22 * arc;
+      extraX = 16 * arc;
+      rot = 0.24 * Math.sin(p * Math.PI);
+      scaleX = 1 + 0.12 * arc;
+      scaleY = 1 - 0.08 * arc;
     } else if (u.actionState === "attack") {
       img = bearAttackImg;
+      // 普攻：微蓄力 -> 快速前衝揮盾 -> 回正
+      if (p < 0.25) {
+        extraX = -6 * (p / 0.25);
+        rot = -0.10 * (p / 0.25);
+      } else if (p < 0.65) {
+        const strike = (p - 0.25) / 0.40;
+        extraX = -6 + 22 * strike;
+        rot = -0.10 + 0.24 * strike;
+        scaleX = 1.12;
+        scaleY = 0.92;
+      } else {
+        const back = (p - 0.65) / 0.35;
+        extraX = 16 * (1 - back);
+        rot = 0.14 * (1 - back);
+      }
+    } else {
+      // 待機/走路呼吸感
+      const breath = Math.sin(performance.now() * 0.006);
+      scaleX = 1 + breath * 0.025;
+      scaleY = 1 - breath * 0.025;
     }
 
-    const spriteSize = 86 * scale * extraScale;
+    const spriteSize = 86 * scale;
     if (img.complete && img.naturalWidth > 0) {
+      // 動作殘影 (爆擊與大招)
+      if (u.actionState === "crit" || u.actionState === "ult") {
+        ctx.save();
+        ctx.globalAlpha = 0.25;
+        ctx.translate(extraX - 14, extraY - 4);
+        ctx.rotate(rot * 0.6);
+        ctx.scale(scaleX, scaleY);
+        ctx.drawImage(img, -spriteSize / 2, -spriteSize + r, spriteSize, spriteSize);
+        ctx.restore();
+      }
+
+      ctx.save();
+      ctx.translate(extraX, extraY);
+      ctx.rotate(rot);
+      ctx.scale(scaleX, scaleY);
       if (u.hitFlash > 0.2) ctx.globalAlpha = 0.65;
-      ctx.drawImage(img, -spriteSize / 2, -spriteSize + r + extraY, spriteSize, spriteSize);
-      ctx.globalAlpha = 1;
+      ctx.drawImage(img, -spriteSize / 2, -spriteSize + r, spriteSize, spriteSize);
+      ctx.restore();
     }
 
     // 頭頂血條
     const barW = 54 * scale;
-    const barY = -spriteSize + r + extraY - 10;
+    const barY = -spriteSize + r + extraY - 12;
     ctx.fillStyle = "rgba(60, 40, 55, 0.65)";
     ctx.fillRect(-barW / 2, barY, barW, 6);
     ctx.fillStyle = "#52d681";
