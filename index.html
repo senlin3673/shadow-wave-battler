@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Shadow Wave Battler - 2D 橫軸無限自動對戰</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="game-container">
+    <!-- Top HUD -->
+    <header id="top-hud">
+      <div class="hud-left">
+        <div class="badge stage-badge">
+          <span class="label">WAVE</span>
+          <span id="wave-display">1</span>
+        </div>
+        <div id="boss-warning" class="badge boss-badge hidden">BOSS WAVE (+20%)</div>
+      </div>
+
+      <div class="hud-center">
+        <div class="stat-pill">
+          <span class="label">擊殺數</span>
+          <span id="kills-display">0</span>
+        </div>
+        <div class="stat-pill">
+          <span class="label">敵方強度</span>
+          <span id="power-display">100%</span>
+        </div>
+      </div>
+
+      <div class="hud-right">
+        <button id="speed-btn" class="ctrl-btn">1x</button>
+        <button id="pause-btn" class="ctrl-btn">暫停</button>
+        <button id="reset-btn" class="ctrl-btn danger">重置</button>
+      </div>
+    </header>
+
+    <!-- 2D Canvas Battlefield -->
+    <canvas id="battle-canvas"></canvas>
+
+    <!-- Bottom Team Status Bar -->
+    <footer id="team-hud">
+      <div id="hero-cards" class="hero-cards"></div>
+    </footer>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>

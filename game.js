@@ -1,0 +1,671 @@
+const canvas = document.getElementById("battle-canvas");
+const ctx = canvas.getContext("2d");
+
+const waveDisplay = document.getElementById("wave-display");
+const killsDisplay = document.getElementById("kills-display");
+const powerDisplay = document.getElementById("power-display");
+const bossWarning = document.getElementById("boss-warning");
+const heroCardsEl = document.getElementById("hero-cards");
+
+const speedBtn = document.getElementById("speed-btn");
+const pauseBtn = document.getElementById("pause-btn");
+const resetBtn = document.getElementById("reset-btn");
+
+// ==========================================
+// 遊戲狀態
+// ==========================================
+let wave = 1;
+let kills = 0;
+let speedMultiplier = 1;
+let isPaused = false;
+let lastTime = performance.now();
+
+let heroes = [];
+let enemies = [];
+let projectiles = [];
+let particles = [];
+let popups = [];
+let clouds = [
+  { x: 0.15, y: 0.16, s: 1.0, v: 0.008 },
+  { x: 0.52, y: 0.11, s: 1.3, v: 0.005 },
+  { x: 0.84, y: 0.20, s: 0.9, v: 0.010 },
+];
+
+// ==========================================
+// 1. 我方 4 人可愛動物編制 (10 項完整屬性)
+// ==========================================
+const HERO_TEMPLATES = [
+  {
+    id: "healer",
+    name: "白貓牧師",
+    species: "cat",
+    role: "治療",
+    startX: 0.12,
+    color: "#ffffff",
+    earColor: "#ffb6c1",
+    hp: 320,
+    att: 28,          // 治療量基準
+    def: 12,
+    dodge: 0.12,      // 12%
+    attSpeed: 1.0,    // 每秒攻擊/治療次數
+    critRate: 0.15,
+    burst: 1.5,       // 爆擊倍率
+    maxEnergy: 100,
+    energyGain: 22,   // 每次行動獲得能量
+    specialAttRate: 2.2, // 大招倍率
+    range: 0.45,
+    moveSpeed: 0.10,
+  },
+  {
+    id: "ranged",
+    name: "垂耳兔弓手",
+    species: "bunny",
+    role: "遠攻",
+    startX: 0.19,
+    color: "#ffe4ec",
+    earColor: "#ff9ebb",
+    hp: 340,
+    att: 42,
+    def: 10,
+    dodge: 0.22,
+    attSpeed: 1.35,
+    critRate: 0.25,
+    burst: 1.8,
+    maxEnergy: 100,
+    energyGain: 18,
+    specialAttRate: 2.6,
+    range: 0.42,
+    moveSpeed: 0.12,
+  },
+  {
+    id: "melee",
+    name: "橘貓劍士",
+    species: "cat",
+    role: "近戰",
+    startX: 0.26,
+    color: "#ffb36b",
+    earColor: "#ff8c42",
+    hp: 480,
+    att: 52,
+    def: 18,
+    dodge: 0.18,
+    attSpeed: 1.2,
+    critRate: 0.30,
+    burst: 2.0,
+    maxEnergy: 100,
+    energyGain: 20,
+    specialAttRate: 2.8,
+    range: 0.10,
+    moveSpeed: 0.15,
+  },
+  {
+    id: "tank",
+    name: "柴犬騎士",
+    species: "dog",
+    role: "坦克",
+    startX: 0.33,
+    color: "#f4b966",
+    earColor: "#d98a36",
+    hp: 820,
+    att: 26,
+    def: 35,
+    dodge: 0.10,
+    attSpeed: 0.9,
+    critRate: 0.10,
+    burst: 1.5,
+    maxEnergy: 100,
+    energyGain: 25,
+    specialAttRate: 2.4,
+    range: 0.08,
+    moveSpeed: 0.13,
+  },
+];
+
+function createUnit(tpl, team, startX, scaleFactor = 1, isBoss = false) {
+  return {
+    ...tpl,
+    team,
+    x: startX,
+    y: 0.74,
+    hp: Math.round(tpl.hp * scaleFactor),
+    maxHp: Math.round(tpl.hp * scaleFactor),
+    att: Math.round(tpl.att * scaleFactor),
+    def: Math.round(tpl.def * scaleFactor),
+    dodge: Math.min(0.70, tpl.dodge), // Dodge 上限 70%
+    energy: 0,
+    atkTimer: 0,
+    hitFlash: 0,
+    lunge: 0,
+    walkPhase: Math.random() * Math.PI * 2,
+    isBoss,
+    alive: true,
+  };
+}
+
+function spawnHeroes() {
+  heroes = HERO_TEMPLATES.map((tpl) => createUnit(tpl, "hero", tpl.startX, 1, false));
+  renderHeroCards();
+}
+
+function spawnEnemyWave() {
+  enemies = [];
+  const isBossWave = wave % 10 === 0;
+  // 每波強度遞增 5%；每 10 波 Boss 強度額外增強 20%
+  const waveScale = Math.pow(1.05, wave - 1);
+  const finalScale = isBossWave ? waveScale * 1.2 : waveScale;
+
+  bossWarning.classList.toggle("hidden", !isBossWave);
+  powerDisplay.textContent = `${Math.round(finalScale * 100)}%`;
+  waveDisplay.textContent = wave;
+
+  const count = isBossWave ? 1 : Math.floor(Math.random() * 4) + 1; // 1-4 位敵人
+  const enemyTypes = [
+    { name: "粉紅史萊姆", species: "slime", color: "#ff85a2", earColor: "#ff5c8a", hp: 140, att: 22, def: 6, dodge: 0.05, attSpeed: 0.9, critRate: 0.10, burst: 1.5, maxEnergy: 100, energyGain: 15, specialAttRate: 1.8, range: 0.09, moveSpeed: 0.12 },
+    { name: "紫紫小蝙蝠", species: "bat", color: "#b388ff", earColor: "#7c4dff", hp: 110, att: 28, def: 4, dodge: 0.15, attSpeed: 1.15, critRate: 0.18, burst: 1.6, maxEnergy: 100, energyGain: 18, specialAttRate: 2.0, range: 0.11, moveSpeed: 0.15 },
+    { name: "調皮小狐狸", species: "fox", color: "#ff9e6d", earColor: "#ff6b35", hp: 160, att: 25, def: 9, dodge: 0.12, attSpeed: 1.0, critRate: 0.15, burst: 1.7, maxEnergy: 100, energyGain: 16, specialAttRate: 2.1, range: 0.09, moveSpeed: 0.13 },
+  ];
+
+  for (let i = 0; i < count; i++) {
+    const base = isBossWave
+      ? { name: "皇冠史萊姆王", species: "slime", color: "#ff5c77", earColor: "#ffd166", hp: 620, att: 48, def: 18, dodge: 0.10, attSpeed: 0.85, critRate: 0.20, burst: 1.8, maxEnergy: 100, energyGain: 25, specialAttRate: 2.5, range: 0.12, moveSpeed: 0.09 }
+      : enemyTypes[Math.floor(Math.random() * enemyTypes.length)];
+
+    const startX = 0.92 + i * 0.075;
+    enemies.push(createUnit(base, "enemy", startX, finalScale, isBossWave));
+  }
+}
+
+// ==========================================
+// 2. 傷害與閃避公式
+// ==========================================
+function calculateDamage(attacker, defender, isSpecial = false) {
+  // 1. 閃避判定 (上限 70%)
+  const dodgeChance = Math.min(0.70, defender.dodge);
+  if (Math.random() < dodgeChance) {
+    return { dodged: true, damage: 0, isCrit: false };
+  }
+
+  // 2. 基礎傷害 (普攻 or 大招倍率)
+  let raw = attacker.att * (isSpecial ? attacker.specialAttRate : 1);
+
+  // 3. 爆擊判定 (burst 為爆擊倍率)
+  const isCrit = Math.random() < attacker.critRate;
+  if (isCrit) {
+    raw *= attacker.burst;
+  }
+
+  // 4. DEF 固定減傷 + 最低 1% 保底傷害
+  const minDamage = Math.max(1, raw * 0.01);
+  const finalDamage = Math.round(Math.max(minDamage, raw - defender.def));
+
+  return { dodged: false, damage: finalDamage, isCrit };
+}
+
+function addPopup(x, y, text, color = "#fff", size = 18) {
+  popups.push({
+    x,
+    y,
+    text,
+    color,
+    size,
+    life: 0.75,
+    maxLife: 0.75,
+  });
+}
+
+function spawnParticles(x, y, color, count = 6) {
+  for (let i = 0; i < count; i++) {
+    particles.push({
+      x,
+      y,
+      vx: (Math.random() - 0.5) * 0.22,
+      vy: (Math.random() - 0.8) * 0.25,
+      color,
+      size: 3 + Math.random() * 4,
+      life: 0.45,
+      maxLife: 0.45,
+    });
+  }
+}
+
+function findNearestTarget(unit, list) {
+  let nearest = null;
+  let minDist = Infinity;
+  for (const t of list) {
+    if (!t.alive) continue;
+    const d = Math.abs(t.x - unit.x);
+    if (d < minDist) {
+      minDist = d;
+      nearest = t;
+    }
+  }
+  return { target: nearest, dist: minDist };
+}
+
+// ==========================================
+// 3. 自動戰鬥更新迴圈
+// ==========================================
+function update(dt) {
+  if (isPaused) return;
+  const simDt = dt * speedMultiplier;
+
+  // 雲朵飄動
+  for (const c of clouds) {
+    c.x += c.v * simDt;
+    if (c.x > 1.15) c.x = -0.15;
+  }
+
+  // 更新我方 4 人
+  for (const h of heroes) {
+    if (!h.alive) continue;
+    h.hitFlash = Math.max(0, h.hitFlash - simDt * 4);
+    h.lunge = Math.max(0, h.lunge - simDt * 5);
+
+    const { target, dist } = findNearestTarget(h, enemies);
+    if (!target) continue;
+
+    if (dist > h.range) {
+      h.x += h.moveSpeed * simDt;
+      h.walkPhase += simDt * 12;
+    } else {
+      h.atkTimer += simDt;
+      const cooldown = 1 / h.attSpeed;
+      if (h.atkTimer >= cooldown) {
+        h.atkTimer = 0;
+        h.lunge = 1;
+
+        const isSpecial = h.energy >= h.maxEnergy;
+        if (isSpecial) {
+          h.energy = 0;
+        } else {
+          h.energy = Math.min(h.maxEnergy, h.energy + h.energyGain);
+        }
+
+        if (h.role === "治療") {
+          // 治療血量最低的隊友 (大招全體補血)
+          if (isSpecial) {
+            for (const ally of heroes) {
+              if (!ally.alive) continue;
+              const healAmt = Math.round(h.att * h.specialAttRate);
+              ally.hp = Math.min(ally.maxHp, ally.hp + healAmt);
+              addPopup(ally.x, ally.y - 0.14, `+${healAmt}`, "#52d681", 20);
+              spawnParticles(ally.x, ally.y - 0.08, "#8ef5b0", 6);
+            }
+          } else {
+            const injured = heroes
+              .filter((a) => a.alive)
+              .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+            if (injured) {
+              const healAmt = h.att;
+              injured.hp = Math.min(injured.maxHp, injured.hp + healAmt);
+              addPopup(injured.x, injured.y - 0.14, `+${healAmt}`, "#52d681", 16);
+              spawnParticles(injured.x, injured.y - 0.08, "#8ef5b0", 4);
+            }
+          }
+        } else if (h.role === "遠攻") {
+          // 發射紅蘿蔔箭矢
+          projectiles.push({
+            x: h.x + 0.02,
+            y: h.y - 0.06,
+            target,
+            attacker: h,
+            isSpecial,
+            speed: 0.85,
+            color: isSpecial ? "#ff758c" : "#ff9f43",
+          });
+        } else {
+          // 近戰 / 坦克直接攻擊
+          applyHit(h, target, isSpecial);
+        }
+      }
+    }
+  }
+
+  // 更新敵方 1-4 位
+  for (const e of enemies) {
+    if (!e.alive) continue;
+    e.hitFlash = Math.max(0, e.hitFlash - simDt * 4);
+    e.lunge = Math.max(0, e.lunge - simDt * 5);
+
+    const { target, dist } = findNearestTarget(e, heroes);
+    if (!target) continue;
+
+    if (dist > e.range) {
+      e.x -= e.moveSpeed * simDt;
+      e.walkPhase += simDt * 12;
+    } else {
+      e.atkTimer += simDt;
+      const cooldown = 1 / e.attSpeed;
+      if (e.atkTimer >= cooldown) {
+        e.atkTimer = 0;
+        e.lunge = 1;
+        const isSpecial = e.energy >= e.maxEnergy;
+        if (isSpecial) {
+          e.energy = 0;
+        } else {
+          e.energy = Math.min(e.maxEnergy, e.energy + e.energyGain);
+        }
+        applyHit(e, target, isSpecial);
+      }
+    }
+  }
+
+  // 更新飛行道具 (遠攻箭矢)
+  for (let i = projectiles.length - 1; i >= 0; i--) {
+    const p = projectiles[i];
+    if (!p.target || !p.target.alive) {
+      projectiles.splice(i, 1);
+      continue;
+    }
+    const dx = p.target.x - p.x;
+    if (Math.abs(dx) < 0.03) {
+      applyHit(p.attacker, p.target, p.isSpecial);
+      projectiles.splice(i, 1);
+    } else {
+      p.x += Math.sign(dx) * p.speed * simDt;
+    }
+  }
+
+  // 更新粒子
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const pt = particles[i];
+    pt.x += pt.vx * simDt;
+    pt.y += pt.vy * simDt;
+    pt.vy += 0.5 * simDt;
+    pt.life -= simDt;
+    if (pt.life <= 0) particles.splice(i, 1);
+  }
+
+  // 更新跳字
+  for (let i = popups.length - 1; i >= 0; i--) {
+    const pop = popups[i];
+    pop.y -= 0.08 * simDt;
+    pop.life -= simDt;
+    if (pop.life <= 0) popups.splice(i, 1);
+  }
+
+  // 檢查波數結算
+  const aliveEnemies = enemies.filter((e) => e.alive).length;
+  const aliveHeroes = heroes.filter((h) => h.alive).length;
+
+  if (aliveHeroes === 0) {
+    // 我方全滅 -> 回到第 1 波重新挑戰
+    wave = 1;
+    spawnHeroes();
+    spawnEnemyWave();
+  } else if (aliveEnemies === 0) {
+    // 敵方全滅 -> 下一波
+    wave += 1;
+    for (const h of heroes) {
+      if (h.alive) h.x = h.startX;
+    }
+    spawnEnemyWave();
+  }
+
+  updateHeroCards();
+}
+
+function applyHit(attacker, defender, isSpecial) {
+  if (!defender.alive) return;
+  const res = calculateDamage(attacker, defender, isSpecial);
+
+  if (res.dodged) {
+    addPopup(defender.x, defender.y - 0.14, "DODGE!", "#74c0fc", 16);
+    return;
+  }
+
+  defender.hp = Math.max(0, defender.hp - res.damage);
+  defender.hitFlash = 1;
+
+  const popColor = isSpecial ? "#ff5c8a" : res.isCrit ? "#ffd43b" : "#ffffff";
+  const popText = isSpecial ? `★${res.damage}!` : res.isCrit ? `CRIT ${res.damage}` : `${res.damage}`;
+  addPopup(defender.x, defender.y - 0.14, popText, popColor, res.isCrit || isSpecial ? 22 : 17);
+  spawnParticles(defender.x, defender.y - 0.06, isSpecial ? "#ff85a2" : "#ffe066", isSpecial ? 10 : 5);
+
+  if (defender.hp <= 0) {
+    defender.alive = false;
+    if (defender.team === "enemy") {
+      kills += 1;
+      killsDisplay.textContent = kills;
+    }
+  }
+}
+
+// ==========================================
+// 4. 超萌 2D 動物繪製 (Canvas)
+// ==========================================
+function resizeCanvas() {
+  const rect = canvas.getBoundingClientRect();
+  canvas.width = rect.width * window.devicePixelRatio;
+  canvas.height = rect.height * window.devicePixelRatio;
+  ctx.setTransform(window.devicePixelRatio, 0, 0, window.devicePixelRatio, 0, 0);
+}
+window.addEventListener("resize", resizeCanvas);
+resizeCanvas();
+
+function drawCuteUnit(u, w, h) {
+  if (!u.alive) return;
+  const cx = u.x * w + (u.team === "hero" ? u.lunge * 14 : -u.lunge * 14);
+  const bounce = Math.abs(Math.sin(u.walkPhase)) * 5;
+  const cy = u.y * h - bounce;
+  const scale = u.isBoss ? 1.55 : 1.0;
+  const r = 24 * scale;
+
+  ctx.save();
+  ctx.translate(cx, cy - r);
+
+  // 腳底陰影
+  ctx.fillStyle = "rgba(74, 53, 72, 0.18)";
+  ctx.beginPath();
+  ctx.ellipse(0, r + bounce, r * 0.85, 6 * scale, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 耳朵 (依物種)
+  ctx.fillStyle = u.hitFlash > 0.2 ? "#fff" : u.earColor;
+  if (u.species === "cat" || u.species === "fox") {
+    // 尖尖貓耳
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.7, -r * 0.4);
+    ctx.lineTo(-r * 0.9, -r * 1.15);
+    ctx.lineTo(-r * 0.2, -r * 0.8);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(r * 0.7, -r * 0.4);
+    ctx.lineTo(r * 0.9, -r * 1.15);
+    ctx.lineTo(r * 0.2, -r * 0.8);
+    ctx.fill();
+  } else if (u.species === "bunny") {
+    // 長長兔耳
+    ctx.beginPath();
+    ctx.ellipse(-r * 0.38, -r * 1.2, 6 * scale, 16 * scale, -0.15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(r * 0.38, -r * 1.2, 6 * scale, 16 * scale, 0.15, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (u.species === "dog") {
+    // 垂垂狗耳
+    ctx.beginPath();
+    ctx.ellipse(-r * 0.85, -r * 0.15, 7 * scale, 13 * scale, 0.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(r * 0.85, -r * 0.15, 7 * scale, 13 * scale, -0.3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 圓滾滾身體
+  ctx.fillStyle = u.hitFlash > 0.2 ? "#ffffff" : u.color;
+  ctx.strokeStyle = "#5c4359";
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Boss 皇冠
+  if (u.isBoss) {
+    ctx.fillStyle = "#ffd43b";
+    ctx.beginPath();
+    ctx.moveTo(-16, -r - 2);
+    ctx.lineTo(-10, -r - 18);
+    ctx.lineTo(0, -r - 8);
+    ctx.lineTo(10, -r - 18);
+    ctx.lineTo(16, -r - 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // 可愛眼睛與腮紅
+  const dir = u.team === "hero" ? 1 : -1;
+  ctx.fillStyle = "#3d2b3d";
+  ctx.beginPath();
+  ctx.arc(-6 * scale + dir * 3, -3 * scale, 3 * scale, 0, Math.PI * 2);
+  ctx.arc(8 * scale + dir * 3, -3 * scale, 3 * scale, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 腮紅
+  ctx.fillStyle = "rgba(255, 118, 158, 0.55)";
+  ctx.beginPath();
+  ctx.ellipse(-10 * scale + dir * 3, 4 * scale, 4.5 * scale, 2.5 * scale, 0, 0, Math.PI * 2);
+  ctx.ellipse(12 * scale + dir * 3, 4 * scale, 4.5 * scale, 2.5 * scale, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 頭頂血條
+  const barW = 48 * scale;
+  const barY = -r - (u.isBoss ? 28 : 16);
+  ctx.fillStyle = "rgba(60, 40, 55, 0.65)";
+  ctx.fillRect(-barW / 2, barY, barW, 6);
+  ctx.fillStyle = u.team === "hero" ? "#52d681" : "#ff5c77";
+  ctx.fillRect(-barW / 2, barY, barW * (u.hp / u.maxHp), 6);
+
+  ctx.restore();
+}
+
+function draw() {
+  const w = canvas.width / window.devicePixelRatio;
+  const h = canvas.height / window.devicePixelRatio;
+
+  ctx.clearRect(0, 0, w, h);
+
+  // 畫雲朵
+  ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
+  for (const c of clouds) {
+    const cx = c.x * w;
+    const cy = c.y * h;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 22 * c.s, 0, Math.PI * 2);
+    ctx.arc(cx + 20 * c.s, cy - 6 * c.s, 26 * c.s, 0, Math.PI * 2);
+    ctx.arc(cx + 42 * c.s, cy, 20 * c.s, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 畫可愛草地
+  const groundY = 0.74 * h;
+  ctx.fillStyle = "#9be564";
+  ctx.fillRect(0, groundY, w, h - groundY);
+  ctx.fillStyle = "#80d649";
+  ctx.fillRect(0, groundY, w, 10);
+
+  // 畫角色
+  for (const hero of heroes) drawCuteUnit(hero, w, h);
+  for (const enemy of enemies) drawCuteUnit(enemy, w, h);
+
+  // 畫飛行道具
+  for (const p of projectiles) {
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x * w, p.y * h, 6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 畫粒子
+  for (const pt of particles) {
+    ctx.globalAlpha = pt.life / pt.maxLife;
+    ctx.fillStyle = pt.color;
+    ctx.beginPath();
+    ctx.arc(pt.x * w, pt.y * h, pt.size, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // 畫傷害/治療跳字
+  for (const pop of popups) {
+    ctx.globalAlpha = pop.life / pop.maxLife;
+    ctx.font = `900 ${pop.size}px sans-serif`;
+    ctx.textAlign = "center";
+    ctx.strokeStyle = "#4a3548";
+    ctx.lineWidth = 3;
+    ctx.strokeText(pop.text, pop.x * w, pop.y * h);
+    ctx.fillStyle = pop.color;
+    ctx.fillText(pop.text, pop.x * w, pop.y * h);
+  }
+  ctx.globalAlpha = 1;
+}
+
+// ==========================================
+// 5. 底部隊伍卡片 UI 同步
+// ==========================================
+function renderHeroCards() {
+  heroCardsEl.innerHTML = heroes
+    .map(
+      (h, idx) => `
+      <div class="hero-card" id="card-${idx}">
+        <div class="hero-card-header">
+          <span>${h.name}</span>
+          <span class="role-tag">${h.role}</span>
+        </div>
+        <div class="bar-wrap"><div class="hp-bar" id="hp-${idx}" style="width:100%"></div></div>
+        <div class="bar-wrap"><div class="en-bar" id="en-${idx}" style="width:0%"></div></div>
+        <div class="hero-mini-stats">
+          <span>ATT ${h.att}</span>
+          <span>DEF ${h.def}</span>
+          <span>閃避 ${Math.round(h.dodge * 100)}%</span>
+        </div>
+      </div>`
+    )
+    .join("");
+}
+
+function updateHeroCards() {
+  heroes.forEach((h, idx) => {
+    const card = document.getElementById(`card-${idx}`);
+    const hpEl = document.getElementById(`hp-${idx}`);
+    const enEl = document.getElementById(`en-${idx}`);
+    if (!card || !hpEl || !enEl) return;
+    card.classList.toggle("dead", !h.alive);
+    hpEl.style.width = `${(h.hp / h.maxHp) * 100}%`;
+    enEl.style.width = `${(h.energy / h.maxEnergy) * 100}%`;
+  });
+}
+
+// 控制按鈕
+speedBtn.addEventListener("click", () => {
+  speedMultiplier = speedMultiplier === 1 ? 2 : speedMultiplier === 2 ? 3 : 1;
+  speedBtn.textContent = `${speedMultiplier}x`;
+});
+
+pauseBtn.addEventListener("click", () => {
+  isPaused = !isPaused;
+  pauseBtn.textContent = isPaused ? "繼續" : "暫停";
+});
+
+resetBtn.addEventListener("click", () => {
+  wave = 1;
+  kills = 0;
+  killsDisplay.textContent = 0;
+  spawnHeroes();
+  spawnEnemyWave();
+});
+
+// 啟動主迴圈
+function loop(now) {
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+  update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+
+spawnHeroes();
+spawnEnemyWave();
+requestAnimationFrame(loop);
