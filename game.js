@@ -122,12 +122,12 @@ const HERO_TEMPLATES = [
   },
   {
     id: "tank",
-    name: "柴犬騎士",
-    species: "dog",
+    name: "白熊騎士",
+    species: "bear",
     role: "坦克",
     startX: 0.33,
-    color: "#f4b966",
-    earColor: "#d98a36",
+    color: "#ffffff",
+    earColor: "#4a2c2a",
     hp: 820,
     att: 26,
     def: 35,
@@ -588,6 +588,12 @@ function drawCuteUnit(u, w, h) {
     ctx.beginPath();
     ctx.ellipse(r * 0.85, -r * 0.15, 7 * scale, 13 * scale, -0.3, 0, Math.PI * 2);
     ctx.fill();
+  } else if (u.species === "bear") {
+    // 圓滾滾深棕熊耳
+    ctx.beginPath();
+    ctx.arc(-r * 0.68, -r * 0.72, 9 * scale, 0, Math.PI * 2);
+    ctx.arc(r * 0.68, -r * 0.72, 9 * scale, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   // 圓滾滾身體
@@ -598,6 +604,19 @@ function drawCuteUnit(u, w, h) {
   ctx.arc(0, 0, r, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
+
+  // 白熊坦克專屬配件：藍綠圍巾 + 棕色皮帶
+  if (u.species === "bear") {
+    // 棕色皮帶
+    ctx.fillStyle = "#7f4f24";
+    ctx.fillRect(-r * 0.88, r * 0.35, r * 1.76, 6 * scale);
+    // 藍綠色圍巾
+    ctx.fillStyle = "#2b93a8";
+    ctx.beginPath();
+    ctx.ellipse(0, r * 0.15, r * 0.95, 7 * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
 
   // Boss 皇冠
   if (u.isBoss) {
@@ -615,11 +634,19 @@ function drawCuteUnit(u, w, h) {
 
   // 可愛眼睛與腮紅
   const dir = u.team === "hero" ? 1 : -1;
-  ctx.fillStyle = "#3d2b3d";
+  ctx.fillStyle = u.species === "bear" ? "#1d9bf0" : "#3d2b3d";
   ctx.beginPath();
   ctx.arc(-6 * scale + dir * 3, -3 * scale, 3 * scale, 0, Math.PI * 2);
   ctx.arc(8 * scale + dir * 3, -3 * scale, 3 * scale, 0, Math.PI * 2);
   ctx.fill();
+
+  // 熊熊小黑鼻
+  if (u.species === "bear") {
+    ctx.fillStyle = "#2b2b2b";
+    ctx.beginPath();
+    ctx.arc(dir * 3, 2 * scale, 3.2 * scale, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   // 腮紅
   ctx.fillStyle = "rgba(255, 118, 158, 0.55)";
