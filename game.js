@@ -73,88 +73,25 @@ let clouds = [
 // ==========================================
 const HERO_TEMPLATES = [
   {
-    id: "healer",
-    name: "白貓牧師",
-    species: "cat",
-    role: "治療",
-    startX: 0.12,
-    color: "#ffffff",
-    earColor: "#ffb6c1",
-    hp: 320,
-    att: 28,          // 治療量基準
-    def: 12,
-    dodge: 0.12,      // 12%
-    attSpeed: 1.0,    // 每秒攻擊/治療次數
-    critRate: 0.15,
-    burst: 1.5,       // 爆擊倍率
-    maxEnergy: 100,
-    energyGain: 22,   // 每次行動獲得能量
-    specialAttRate: 2.2, // 大招倍率
-    range: 0.45,
-    moveSpeed: 0.10,
-  },
-  {
-    id: "ranged",
-    name: "垂耳兔弓手",
-    species: "bunny",
-    role: "遠攻",
-    startX: 0.19,
-    color: "#ffe4ec",
-    earColor: "#ff9ebb",
-    hp: 340,
-    att: 42,
-    def: 10,
-    dodge: 0.22,
-    attSpeed: 1.35,
-    critRate: 0.25,
-    burst: 1.8,
-    maxEnergy: 100,
-    energyGain: 18,
-    specialAttRate: 2.6,
-    range: 0.42,
-    moveSpeed: 0.12,
-  },
-  {
-    id: "melee",
-    name: "橘貓劍士",
-    species: "cat",
-    role: "近戰",
-    startX: 0.26,
-    color: "#ffb36b",
-    earColor: "#ff8c42",
-    hp: 480,
-    att: 52,
-    def: 18,
-    dodge: 0.18,
-    attSpeed: 1.2,
-    critRate: 0.30,
-    burst: 2.0,
-    maxEnergy: 100,
-    energyGain: 20,
-    specialAttRate: 2.8,
-    range: 0.10,
-    moveSpeed: 0.15,
-  },
-  {
     id: "tank",
     name: "白熊騎士",
     species: "bear",
-    role: "坦克",
-    startX: 0.33,
+    role: "盾牌戰士",
+    startX: 0.28,
     color: "#ffffff",
     earColor: "#4a2c2a",
-    hp: 820,
-    att: 26,
+    hp: 950,
+    att: 48,
     def: 35,
-    dodge: 0.10,
-    attSpeed: 0.9,
-    critRate: 0.10,
-    burst: 1.5,
+    dodge: 0.12,
+    attSpeed: 1.1,
+    critRate: 0.20,
+    burst: 1.8,
     maxEnergy: 100,
     energyGain: 25,
-    specialAttRate: 2.4,
-    range: 0.08,
-    moveSpeed: 0.13,
+    specialAttRate: 2.6,
+    range: 0.09,
+    moveSpeed: 0.16,
   },
 ];
 
@@ -176,6 +113,7 @@ function createUnit(tpl, team, startX, scaleFactor = 1, isBoss = false) {
     actionState: "idle",
     actionTimer: 0,
     actionDuration: 0.35,
+    facing: team === "hero" ? 1 : -1,
     walkPhase: Math.random() * Math.PI * 2,
     isBoss,
     alive: true,
@@ -330,10 +268,11 @@ function update(dt) {
 
     const { target, dist } = findNearestTarget(h, enemies);
     if (!target) continue;
+    h.facing = target.x >= h.x ? 1 : -1;
 
     if (dist > h.range) {
-      h.x += h.moveSpeed * simDt;
-      h.walkPhase += simDt * 12;
+      h.x += h.facing * h.moveSpeed * simDt;
+      h.walkPhase += simDt * 14;
     } else {
       h.atkTimer += simDt;
       const cooldown = 1 / h.attSpeed;
