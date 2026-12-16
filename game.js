@@ -55,6 +55,7 @@ let particles = [];
 let popups = [];
 let slashEffects = [];
 let screenShake = 0;
+let hitStop = 0;
 let ambientMotes = Array.from({ length: 18 }, () => ({
   x: Math.random(),
   y: 0.15 + Math.random() * 0.58,
@@ -237,6 +238,10 @@ function findNearestTarget(unit, list) {
 // ==========================================
 function update(dt) {
   if (isPaused) return;
+  if (hitStop > 0) {
+    hitStop = Math.max(0, hitStop - dt);
+    return;
+  }
   const simDt = dt * speedMultiplier;
 
   screenShake = Math.max(0, screenShake - dt * 25);
@@ -489,8 +494,13 @@ function applyHit(attacker, defender, isSpecial) {
 
   const effectType = isSpecial ? "ult" : res.isCrit ? "crit" : "normal";
   spawnSlashEffect(defender.x, defender.y - 0.06, dir, effectType);
-  if (isSpecial) screenShake = 14;
-  else if (res.isCrit) screenShake = Math.max(screenShake, 7);
+  if (isSpecial) {
+    screenShake = 16;
+    hitStop = 0.045;
+  } else if (res.isCrit) {
+    screenShake = Math.max(screenShake, 8);
+    hitStop = 0.025;
+  }
 
   const popColor = isSpecial ? "#ff5c8a" : res.isCrit ? "#ffd43b" : "#ffffff";
   const popText = isSpecial ? `★${res.damage}!` : res.isCrit ? `CRIT ${res.damage}` : `${res.damage}`;
@@ -554,53 +564,39 @@ function drawCuteUnit(u, w, h) {
 
     if (u.actionState === "ult") {
       if (u.id === "tank") img = bearUltImg;
-      // 大招：高高躍起蓄力 -> 猛力前衝砸下 -> 震撼落地擠壓
-      if (p < 0.35) {
-        const up = p / 0.35;
-        extraY = -62 * up;
-        extraX = -10 * up;
-        rot = -0.22 * up + Math.sin(p * 70) * 0.06;
-        scaleX = 1.08 + 0.14 * up;
-        scaleY = 1.08 + 0.14 * up;
-      } else if (p < 0.65) {
-        const slam = (p - 0.35) / 0.30;
-        extraY = -62 * (1 - slam);
-        extraX = -10 + 55 * slam;
-        rot = -0.22 + 0.52 * slam;
-        scaleX = 1.32;
-        scaleY = 0.78;
+      // Shadow Hunter 風格：高空 360° 翻轉迴旋斬 -> 猛力砸地
+      if (p < 0.72) {
+        const air = p / 0.72;
+        extraY = -105 * Math.sin(air * Math.PI);
+        extraX = 48 * air;
+        rot = air * Math.PI * 2; // 空中 360° 翻轉
+        scaleX = 1.15;
+        scaleY = 1.15;
       } else {
-        const rec = (p - 0.65) / 0.35;
-        extraX = 45 * (1 - rec);
-        rot = 0.30 * (1 - rec);
-        scaleX = 1.20 - 0.20 * rec;
-        scaleY = 0.85 + 0.15 * rec;
+        const slam = (p - 0.72) / 0.28;
+        extraX = 48 * (1 - slam);
+        rot = 0;
+        scaleX = 1.35 - 0.35 * slam;
+        scaleY = 0.75 + 0.25 * slam;
       }
 
-      // 大招華麗光芒爆發 + 旋轉光線
-      const glow = ctx.createRadialGradient(extraX, -r * 0.4 + extraY, 10, extraX, -r * 0.4 + extraY, 90 * scale);
-      glow.addColorStop(0, "rgba(255, 230, 90, 0.92)");
-      glow.addColorStop(0.45, "rgba(255, 110, 160, 0.55)");
-      glow.addColorStop(0.75, "rgba(31, 184, 154, 0.3)");
-      glow.addColorStop(1, "rgba(255, 215, 70, 0)");
-      ctx.fillStyle = glow;
-      ctx.beginPath();
-      ctx.arc(extraX, -r * 0.4 + extraY, 90 * scale, 0, Math.PI * 2);
-      ctx.fill();
-
-      // 放射狀光芒線條
+      // 空中巨大發光圓月斬擊軌跡 (參考 Shadow Hunter)
+      const cx = extraX;
+      const cy = -r * 0.4 + extraY;
       ctx.save();
-      ctx.translate(extraX, -r * 0.4 + extraY);
-      ctx.rotate(p * 4);
-      ctx.strokeStyle = "rgba(255, 245, 160, 0.75)";
-      ctx.lineWidth = 3;
-      for (let ray = 0; ray < 8; ray++) {
-        ctx.rotate(Math.PI / 4);
-        ctx.beginPath();
-        ctx.moveTo(24 * scale, 0);
-        ctx.lineTo(75 * scale, 0);
-        ctx.stroke();
-      }
+      ctx.translate(cx, cy);
+      ctx.rotate(p * 6);
+      ctx.strokeStyle = "rgba(165, 243, 252, 0.9)";
+      ctx.lineWidth = 14 * (1 - p * 0.4);
+      ctx.beginPath();
+      ctx.arc(0, 0, 72 * scale, -Math.PI * 0.85, Math.PI * 0.65);
+      ctx.stroke();
+
+      ctx.strokeStyle = "rgba(255, 230, 100, 0.95)";
+      ctx.lineWidth = 6 * (1 - p * 0.4);
+      ctx.beginPath();
+      ctx.arc(0, 0, 62 * scale, -Math.PI * 0.7, Math.PI * 0.8);
+      ctx.stroke();
       ctx.restore();
     } else if (u.actionState === "crit") {
       if (u.id === "tank") img = bearCritImg;
