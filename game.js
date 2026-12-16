@@ -550,13 +550,13 @@ function applyHit(attacker, defender, isSpecial) {
 
   const effectType = isSpecial ? "ult" : res.isCrit ? "crit" : "normal";
   spawnSlashEffect(defender.x, defender.y - 0.06, dir, effectType);
-  if (isSpecial) screenShake = 8;
-  else if (res.isCrit) screenShake = Math.max(screenShake, 4);
+  if (isSpecial) screenShake = 14;
+  else if (res.isCrit) screenShake = Math.max(screenShake, 7);
 
   const popColor = isSpecial ? "#ff5c8a" : res.isCrit ? "#ffd43b" : "#ffffff";
   const popText = isSpecial ? `★${res.damage}!` : res.isCrit ? `CRIT ${res.damage}` : `${res.damage}`;
-  addPopup(defender.x, defender.y - 0.14, popText, popColor, res.isCrit || isSpecial ? 22 : 17);
-  spawnParticles(defender.x, defender.y - 0.06, isSpecial ? "#ff85a2" : "#ffe066", isSpecial ? 10 : 5);
+  addPopup(defender.x, defender.y - 0.14, popText, popColor, res.isCrit || isSpecial ? 24 : 18);
+  spawnParticles(defender.x, defender.y - 0.06, isSpecial ? "#ff85a2" : "#ffe066", isSpecial ? 16 : res.isCrit ? 10 : 5);
 
   if (defender.hp <= 0) {
     defender.alive = false;
@@ -615,81 +615,102 @@ function drawCuteUnit(u, w, h) {
 
     if (u.actionState === "ult") {
       if (u.id === "tank") img = bearUltImg;
-      // 大招蓄力躍起 -> 猛力砸下 -> 落地擠壓
+      // 大招：高高躍起蓄力 -> 猛力前衝砸下 -> 震撼落地擠壓
       if (p < 0.35) {
         const up = p / 0.35;
-        extraY = -28 * up;
-        rot = -0.12 * up + Math.sin(p * 60) * 0.04;
-        scaleX = 1.05 + 0.08 * up;
-        scaleY = 1.05 + 0.08 * up;
+        extraY = -62 * up;
+        extraX = -10 * up;
+        rot = -0.22 * up + Math.sin(p * 70) * 0.06;
+        scaleX = 1.08 + 0.14 * up;
+        scaleY = 1.08 + 0.14 * up;
       } else if (p < 0.65) {
         const slam = (p - 0.35) / 0.30;
-        extraY = -28 * (1 - slam);
-        extraX = 14 * slam;
-        rot = 0.22 * slam;
-        scaleX = 1.22;
-        scaleY = 0.85;
+        extraY = -62 * (1 - slam);
+        extraX = -10 + 55 * slam;
+        rot = -0.22 + 0.52 * slam;
+        scaleX = 1.32;
+        scaleY = 0.78;
       } else {
         const rec = (p - 0.65) / 0.35;
-        extraX = 14 * (1 - rec);
-        rot = 0.22 * (1 - rec);
-        scaleX = 1.15 - 0.15 * rec;
-        scaleY = 0.90 + 0.10 * rec;
+        extraX = 45 * (1 - rec);
+        rot = 0.30 * (1 - rec);
+        scaleX = 1.20 - 0.20 * rec;
+        scaleY = 0.85 + 0.15 * rec;
       }
 
-      // 大招發光蓄力光環
-      const glow = ctx.createRadialGradient(extraX, -r * 0.4 + extraY, 8, extraX, -r * 0.4 + extraY, 64 * scale);
-      glow.addColorStop(0, "rgba(255, 215, 70, 0.8)");
-      glow.addColorStop(0.55, "rgba(31, 184, 154, 0.4)");
+      // 大招華麗光芒爆發 + 旋轉光線
+      const glow = ctx.createRadialGradient(extraX, -r * 0.4 + extraY, 10, extraX, -r * 0.4 + extraY, 90 * scale);
+      glow.addColorStop(0, "rgba(255, 230, 90, 0.92)");
+      glow.addColorStop(0.45, "rgba(255, 110, 160, 0.55)");
+      glow.addColorStop(0.75, "rgba(31, 184, 154, 0.3)");
       glow.addColorStop(1, "rgba(255, 215, 70, 0)");
       ctx.fillStyle = glow;
       ctx.beginPath();
-      ctx.arc(extraX, -r * 0.4 + extraY, 64 * scale, 0, Math.PI * 2);
+      ctx.arc(extraX, -r * 0.4 + extraY, 90 * scale, 0, Math.PI * 2);
       ctx.fill();
+
+      // 放射狀光芒線條
+      ctx.save();
+      ctx.translate(extraX, -r * 0.4 + extraY);
+      ctx.rotate(p * 4);
+      ctx.strokeStyle = "rgba(255, 245, 160, 0.75)";
+      ctx.lineWidth = 3;
+      for (let ray = 0; ray < 8; ray++) {
+        ctx.rotate(Math.PI / 4);
+        ctx.beginPath();
+        ctx.moveTo(24 * scale, 0);
+        ctx.lineTo(75 * scale, 0);
+        ctx.stroke();
+      }
+      ctx.restore();
     } else if (u.actionState === "crit") {
       if (u.id === "tank") img = bearCritImg;
-      // 爆擊拋物線跳躍 + 前傾重擊
+      // 爆擊：大幅度拋物線躍起 + 猛烈前傾重擊
       const arc = Math.sin(p * Math.PI);
-      extraY = -22 * arc;
-      extraX = 16 * arc;
-      rot = 0.24 * Math.sin(p * Math.PI);
-      scaleX = 1 + 0.12 * arc;
-      scaleY = 1 - 0.08 * arc;
+      extraY = -42 * arc;
+      extraX = 36 * arc;
+      rot = 0.38 * arc;
+      scaleX = 1 + 0.22 * arc;
+      scaleY = 1 - 0.14 * arc;
     } else if (u.actionState === "attack") {
       if (u.id === "tank") img = bearAttackImg;
-      // 普攻：微蓄力 -> 快速前衝揮盾 -> 回正
-      if (p < 0.25) {
-        extraX = -6 * (p / 0.25);
-        rot = -0.10 * (p / 0.25);
-      } else if (p < 0.65) {
-        const strike = (p - 0.25) / 0.40;
-        extraX = -6 + 22 * strike;
-        rot = -0.10 + 0.24 * strike;
-        scaleX = 1.12;
-        scaleY = 0.92;
+      // 普攻：明顯後拉蓄力 -> 大步前衝揮擊 -> 回正
+      if (p < 0.22) {
+        const w = p / 0.22;
+        extraX = -14 * w;
+        rot = -0.18 * w;
+      } else if (p < 0.62) {
+        const strike = (p - 0.22) / 0.40;
+        extraX = -14 + 54 * strike;
+        rot = -0.18 + 0.48 * strike;
+        scaleX = 1.22;
+        scaleY = 0.86;
       } else {
-        const back = (p - 0.65) / 0.35;
-        extraX = 16 * (1 - back);
-        rot = 0.14 * (1 - back);
+        const back = (p - 0.62) / 0.38;
+        extraX = 40 * (1 - back);
+        rot = 0.30 * (1 - back);
       }
     } else {
       // 待機/走路呼吸感
       const breath = Math.sin(performance.now() * 0.006);
-      scaleX = 1 + breath * 0.025;
-      scaleY = 1 - breath * 0.025;
+      scaleX = 1 + breath * 0.03;
+      scaleY = 1 - breath * 0.03;
     }
 
     const spriteSize = 86 * scale;
     if (img.complete && img.naturalWidth > 0) {
-      // 動作殘影 (爆擊與大招)
+      // 多重動作殘影 (爆擊 2 層、大招 3 層)
       if (u.actionState === "crit" || u.actionState === "ult") {
-        ctx.save();
-        ctx.globalAlpha = 0.25;
-        ctx.translate(extraX - 14, extraY - 4);
-        ctx.rotate(rot * 0.6);
-        ctx.scale(scaleX, scaleY);
-        ctx.drawImage(img, -spriteSize / 2, -spriteSize + r, spriteSize, spriteSize);
-        ctx.restore();
+        const ghosts = u.actionState === "ult" ? 3 : 2;
+        for (let g = ghosts; g >= 1; g--) {
+          ctx.save();
+          ctx.globalAlpha = 0.28 / g;
+          ctx.translate(extraX - g * 16, extraY - g * 5);
+          ctx.rotate(rot * (1 - g * 0.2));
+          ctx.scale(scaleX, scaleY);
+          ctx.drawImage(img, -spriteSize / 2, -spriteSize + r, spriteSize, spriteSize);
+          ctx.restore();
+        }
       }
 
       ctx.save();
