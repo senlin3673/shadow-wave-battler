@@ -43,6 +43,12 @@ const bearCritImg = new Image();
 bearCritImg.src = "assets/bear_crit.png";
 const bearUltImg = new Image();
 bearUltImg.src = "assets/bear_ult.png";
+const catMeleeImg = new Image();
+catMeleeImg.src = "assets/cat_melee.png";
+const bunnyRangedImg = new Image();
+bunnyRangedImg.src = "assets/bunny_ranged.png";
+const catHealerImg = new Image();
+catHealerImg.src = "assets/cat_healer.png";
 
 let projectiles = [];
 let particles = [];
@@ -591,8 +597,15 @@ function drawCuteUnit(u, w, h) {
   ctx.ellipse(0, r + bounce, r * 0.85, 6 * scale, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  if (u.species === "bear") {
-    let img = bearTankImg;
+  if (u.team === "hero") {
+    let img =
+      u.id === "tank"
+        ? bearTankImg
+        : u.id === "melee"
+        ? catMeleeImg
+        : u.id === "ranged"
+        ? bunnyRangedImg
+        : catHealerImg;
     let extraX = 0;
     let extraY = 0;
     let rot = 0;
@@ -601,7 +614,7 @@ function drawCuteUnit(u, w, h) {
     const p = u.actionDuration > 0 ? Math.min(1, Math.max(0, 1 - u.actionTimer / u.actionDuration)) : 1;
 
     if (u.actionState === "ult") {
-      img = bearUltImg;
+      if (u.id === "tank") img = bearUltImg;
       // 大招蓄力躍起 -> 猛力砸下 -> 落地擠壓
       if (p < 0.35) {
         const up = p / 0.35;
@@ -634,7 +647,7 @@ function drawCuteUnit(u, w, h) {
       ctx.arc(extraX, -r * 0.4 + extraY, 64 * scale, 0, Math.PI * 2);
       ctx.fill();
     } else if (u.actionState === "crit") {
-      img = bearCritImg;
+      if (u.id === "tank") img = bearCritImg;
       // 爆擊拋物線跳躍 + 前傾重擊
       const arc = Math.sin(p * Math.PI);
       extraY = -22 * arc;
@@ -643,7 +656,7 @@ function drawCuteUnit(u, w, h) {
       scaleX = 1 + 0.12 * arc;
       scaleY = 1 - 0.08 * arc;
     } else if (u.actionState === "attack") {
-      img = bearAttackImg;
+      if (u.id === "tank") img = bearAttackImg;
       // 普攻：微蓄力 -> 快速前衝揮盾 -> 回正
       if (p < 0.25) {
         extraX = -6 * (p / 0.25);
